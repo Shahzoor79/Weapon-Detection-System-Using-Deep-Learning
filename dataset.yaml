@@ -1,0 +1,39 @@
+# Weapon Detection Dataset Configuration
+# Place this file in the configs/ directory
+
+path: ./data                  # Root dataset directory
+train: images/train           # Training images (relative to path)
+val: images/val               # Validation images
+test: images/test             # Test images
+
+# Number of classes
+nc: 6
+
+# Class names
+names:
+  0: handgun
+  1: rifle
+  2: knife
+  3: shotgun
+  4: baseball_bat
+  5: safe_object
+
+# Dataset metadata
+description: "Weapon Detection Dataset for Security Surveillance"
+version: "1.0"
+license: "CC BY 4.0"
+
+# Augmentation settings (used during training)
+augmentation:
+  hsv_h: 0.015        # HSV Hue augmentation (fraction)
+  hsv_s: 0.7          # HSV Saturation augmentation
+  hsv_v: 0.4          # HSV Value augmentation
+  degrees: 10         # Rotation augmentation (+/- degrees)
+  translate: 0.1      # Translation augmentation
+  scale: 0.5          # Scale augmentation
+  shear: 0.0          # Shear augmentation
+  perspective: 0.0    # Perspective augmentation
+  flipud: 0.0         # Vertical flip probability
+  fliplr: 0.5         # Horizontal flip probability
+  mosaic: 1.0         # Mosaic augmentation probability
+  mixup: 0.1          # MixUp augmentation probability

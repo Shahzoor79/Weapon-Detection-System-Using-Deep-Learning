@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Weapon Detection System</title>
+  <style>
+    :root {
+      --bg: #0d0d10; --bg2: #141418; --bg3: #1a1a20;
+      --border: #2a2a32; --text: #d0d0d8; --text2: #777788;
+      --red: #e24b4a; --amber: #ef9f27; --green: #639922;
+      --font: 'Segoe UI', system-ui, sans-serif; --mono: 'Courier New', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+    header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 24px; border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+    }
+    header h1 { font-size: 15px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+    .status-pill {
+      margin-left: auto; display: flex; align-items: center; gap: 6px;
+      font-size: 11px; font-family: var(--mono); padding: 4px 12px;
+      border-radius: 100px; border: 1px solid; transition: all .3s;
+    }
+    .status-pill.active { border-color: var(--green); color: var(--green); }
+    .status-pill.threat { border-color: var(--red); color: var(--red); animation: blink 0.8s infinite; }
+    .status-pill.idle   { border-color: var(--border); color: var(--text2); }
+    @keyframes blink { 50% { opacity: 0.4 } }
+
+    .layout { display: grid; grid-template-columns: 1fr 320px; height: calc(100vh - 53px); }
+    .main-panel { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .side-panel { border-left: 1px solid var(--border); background: var(--bg2);
+                  display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Video feed */
+    #video-container {
+      position: relative; background: #000; border-radius: 8px;
+      overflow: hidden; border: 1px solid var(--border);
+    }
+    #feed-img { width: 100%; display: block; border-radius: 8px; }
+    #feed-placeholder {
+      aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px; color: var(--text2); font-size: 13px;
+    }
+    .cam-hud {
+      position: absolute; top: 0; left: 0; right: 0;
+      display: flex; justify-content: space-between; padding: 8px 12px;
+      background: linear-gradient(to bottom, rgba(0,0,0,.7) 0%, transparent 100%);
+      font-family: var(--mono); font-size: 10px; color: #aaa; pointer-events: none;
+    }
+    .alert-overlay {
+      position: absolute; bottom: 0; left: 0; right: 0; display: none;
+      background: rgba(226,75,74,.85); padding: 7px 14px;
+      font-family: var(--mono); font-size: 11px; color: #fff; letter-spacing: 1px;
+      align-items: center; gap: 8px;
+    }
+    .alert-overlay.show { display: flex; }
+
+    /* Controls */
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 7px 16px; border-radius: 5px; border: 1px solid var(--border);
+      background: var(--bg3); color: var(--text); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all .15s; letter-spacing: .5px;
+    }
+    .btn:hover { border-color: #555; background: #222228; }
+    .btn.danger { background: rgba(226,75,74,.15); border-color: var(--red); color: var(--red); }
+    .btn.danger:hover { background: rgba(226,75,74,.25); }
+    .btn.success { background: rgba(99,153,34,.15); border-color: var(--green); color: var(--green); }
+    label.btn input { display: none; }
+
+    /* Upload zone */
+    #upload-preview { display: none; margin-top: 8px; }
+    #upload-preview img { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
+    .stat-box { background: var(--bg2); padding: 14px 16px; }
+    .stat-val { font-size: 28px; font-weight: 700; font-family: var(--mono); }
+    .stat-val.danger { color: var(--red); }
+    .stat-val.warn   { color: var(--amber); }
+    .stat-lbl { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--text2); margin-top: 3px; }
+
+    /* Conf bars */
+    .side-section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    .section-title { font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+                     color: var(--text2); margin-bottom: 10px; }
+    .conf-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .conf-name { font-size: 11px; color: var(--text2); width: 80px; flex-shrink: 0; }
+    .conf-track { flex: 1; background: var(--bg3); height: 5px; border-radius: 3px; overflow: hidden; }
+    .conf-fill  { height: 100%; border-radius: 3px; transition: width .4s ease; }
+    .conf-pct   { font-family: var(--mono); font-size: 10px; color: var(--text2); min-width: 32px; text-align: right; }
+
+    /* Threat log */
+    .log-area { flex: 1; overflow-y: auto; padding: 0 16px 12px; }
+    .log-item {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .log-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+    .log-dot.high   { background: var(--red); }
+    .log-dot.medium { background: var(--amber); }
+    .log-dot.low    { background: var(--green); }
+    .log-name { font-weight: 600; color: var(--text); }
+    .log-meta { font-family: var(--mono); font-size: 10px; color: var(--text2); }
+    .log-conf { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--text2); }
+
+    /* Threshold sliders */
+    .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+    .slider-lbl { color: var(--text2); width: 55px; font-size: 11px; }
+    .slider-row input[type=range] {
+      flex: 1; -webkit-appearance: none; height: 4px; background: var(--bg3);
+      border-radius: 2px; outline: none;
+    }
+    .slider-row input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--text); cursor: pointer;
+    }
+    .slider-val { font-family: var(--mono); font-size: 11px; color: var(--text); min-width: 32px; }
+
+    .empty-log { font-size: 12px; color: var(--text2); text-align: center; padding: 24px 0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div style="width:10px;height:10px;border-radius:50%;background:var(--red)"></div>
+  <h1>Weapon Detection System</h1>
+  <span class="status-pill idle" id="status-pill">● IDLE</span>
+</header>
+
+<div class="layout">
+  <!-- Main Panel -->
+  <div class="main-panel">
+    <div id="video-container">
+      <div id="feed-placeholder" style="aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--text2);font-size:13px;">
+        <div style="font-size:32px;opacity:.3">◉</div>
+        <div>Start the stream or upload an image</div>
+      </div>
+      <img id="feed-img" style="display:none"/>
+      <div class="cam-hud">
+        <span id="hud-left">CAM-01</span>
+        <span id="hud-fps">— FPS</span>
+        <span id="hud-time">--:--:--</span>
+      </div>
+      <div class="alert-overlay" id="alert-overlay">⚠ WEAPON DETECTED — HIGH THREAT ACTIVE</div>
+    </div>
+
+    <div class="controls">
+      <button class="btn success" id="stream-btn" onclick="toggleStream()">▶ Start Stream</button>
+      <button class="btn" onclick="resetStats()">↺ Reset Stats</button>
+      <label class="btn" style="cursor:pointer">
+        Upload Image
+        <input type="file" accept="image/*" onchange="uploadImage(event)">
+      </label>
+    </div>
+
+    <!-- Thresholds -->
+    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+      <div class="section-title" style="margin-bottom:10px">Detection Thresholds</div>
+      <div class="slider-row">
+        <span class="slider-lbl">Confidence</span>
+        <input type="range" id="conf-slider" min="10" max="95" value="35" step="1"
+               oninput="updateThresholds()">
+        <span class="slider-val" id="conf-val">0.35</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-lbl">IoU</span>
+        <input type="range" id="iou-slider" min="10" max="90" value="45" step="1"
+               oninput="updateThresholds()">
+        <span class="slider-val" id="iou-val">0.45</span>
+      </div>
+    </div>
+
+    <div id="upload-preview"></div>
+  </div>
+
+  <!-- Side Panel -->
+  <div class="side-panel">
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-val danger" id="s-total">0</div><div class="stat-lbl">Detections</div></div>
+      <div class="stat-box"><div class="stat-val warn"   id="s-high">0</div><div class="stat-lbl">High Threat</div></div>
+      <div class="stat-box"><div class="stat-val"        id="s-frames">0</div><div class="stat-lbl">Frames</div></div>
+      <div class="stat-box"><div class="stat-val"        id="s-ms">—</div><div class="stat-lbl">Inference ms</div></div>
+    </div>
+
+    <div class="side-section">
+      <div class="section-title">Class Confidence</div>
+      <div id="conf-bars"></div>
+    </div>
+
+    <div class="side-section" style="padding-bottom:8px">
+      <div class="section-title">Threat Log</div>
+    </div>
+    <div class="log-area" id="log-area">
+      <div class="empty-log" id="log-empty">No detections yet</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+const CLASSES = [
+  {name:'Handgun',      color:'#e24b4a', threat:'high'},
+  {name:'Rifle',        color:'#c03030', threat:'high'},
+  {name:'Knife',        color:'#ef9f27', threat:'medium'},
+  {name:'Shotgun',      color:'#d05538', threat:'high'},
+  {name:'Baseball Bat', color:'#ef9f27', threat:'medium'},
+  {name:'Safe Object',  color:'#639922', threat:'low'},
+];
+
+const socket = io();
+let streaming = false;
+let logItems = [];
+let frameCount = 0;
+let lastFrameTime = Date.now();
+
+// Build conf bars
+function buildConfBars() {
+  document.getElementById('conf-bars').innerHTML = CLASSES.map((c,i)=>`
+    <div class="conf-row">
+      <span class="conf-name">${c.name.split(' ')[0]}</span>
+      <div class="conf-track"><div class="conf-fill" id="cb${i}" style="width:0%;background:${c.color}"></div></div>
+      <span class="conf-pct" id="cv${i}">0%</span>
+    </div>`).join('');
+}
+buildConfBars();
+
+// Stream handling
+function toggleStream() {
+  if (!streaming) {
+    socket.emit('start_stream');
+    streaming = true;
+    document.getElementById('stream-btn').textContent = '■ Stop Stream';
+    document.getElementById('stream-btn').className = 'btn danger';
+    document.getElementById('status-pill').className = 'status-pill active';
+    document.getElementById('status-pill').textContent = '● LIVE';
+  } else {
+    socket.emit('stop_stream');
+    streaming = false;
+    document.getElementById('stream-btn').textContent = '▶ Start Stream';
+    document.getElementById('stream-btn').className = 'btn success';
+    document.getElementById('status-pill').className = 'status-pill idle';
+    document.getElementById('status-pill').textContent = '● IDLE';
+  }
+}
+
+socket.on('detection_frame', data => {
+  const img = document.getElementById('feed-img');
+  const ph  = document.getElementById('feed-placeholder');
+
+  img.src = 'data:image/jpeg;base64,' + data.frame;
+  img.style.display = 'block';
+  ph.style.display = 'none';
+
+  const now = Date.now();
+  const fps = Math.round(1000 / (now - lastFrameTime));
+  lastFrameTime = now;
+  document.getElementById('hud-fps').textContent = fps + ' FPS';
+  document.getElementById('hud-time').textContent = new Date().toLocaleTimeString('en-US',{hour12:false});
+
+  updateStats(data.stats);
+  updateConfBars(data.detections);
+
+  const alert = document.getElementById('alert-overlay');
+  alert.className = 'alert-overlay' + (data.threat_active ? ' show' : '');
+
+  const pill = document.getElementById('status-pill');
+  if (data.threat_active) {
+    pill.className = 'status-pill threat';
+    pill.textContent = '⚠ THREAT';
+  } else if (streaming) {
+    pill.className = 'status-pill active';
+    pill.textContent = '● LIVE';
+  }
+
+  if (data.detections.length) addLogEntries(data.detections);
+});
+
+function updateStats(s) {
+  document.getElementById('s-total').textContent  = s.total_detections;
+  document.getElementById('s-high').textContent   = s.high_threat;
+  document.getElementById('s-frames').textContent = s.frames_processed;
+  document.getElementById('s-ms').textContent     = s.avg_inference_ms.toFixed(1);
+}
+
+function updateConfBars(dets) {
+  const max = new Array(6).fill(0);
+  dets.forEach(d => { if(d.class_id < 6) max[d.class_id] = Math.max(max[d.class_id], d.confidence); });
+  max.forEach((v,i)=>{
+    const pct = Math.round(v*100);
+    document.getElementById('cb'+i).style.width = pct+'%';
+    document.getElementById('cv'+i).textContent = pct+'%';
+  });
+}
+
+function addLogEntries(dets) {
+  const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+  dets.forEach(d => {
+    logItems.unshift({...d, time: ts});
+  });
+  logItems = logItems.slice(0, 40);
+  renderLog();
+}
+
+function renderLog() {
+  const area = document.getElementById('log-area');
+  const empty = document.getElementById('log-empty');
+  if (!logItems.length) { empty && (empty.style.display='block'); return; }
+  const html = logItems.map(it=>`
+    <div class="log-item">
+      <div class="log-dot ${it.threat_level||'low'}"></div>
+      <div>
+        <div class="log-name">${it.class_name}</div>
+        <div class="log-meta">${it.time}</div>
+      </div>
+      <div class="log-conf">${Math.round(it.confidence*100)}%</div>
+    </div>`).join('');
+  area.innerHTML = html;
+}
+
+function updateThresholds() {
+  const conf = document.getElementById('conf-slider').value / 100;
+  const iou  = document.getElementById('iou-slider').value / 100;
+  document.getElementById('conf-val').textContent = conf.toFixed(2);
+  document.getElementById('iou-val').textContent  = iou.toFixed(2);
+  socket.emit('set_thresholds', {conf, iou});
+}
+
+function resetStats() {
+  fetch('/api/reset_stats', {method:'POST'})
+    .then(()=>{ logItems = []; renderLog(); });
+}
+
+async function uploadImage(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const fd = new FormData();
+  fd.append('image', file);
+
+  const res = await fetch('/api/detect_image', {method:'POST', body: fd});
+  const data = await res.json();
+
+  const pr = document.getElementById('upload-preview');
+  pr.style.display = 'block';
+  pr.innerHTML = `<img src="data:image/jpeg;base64,${data.annotated_image}" alt="result"/>
+    <div style="font-size:12px;color:var(--text2);margin-top:6px">
+      Inference: ${data.inference_ms}ms · Detections: ${data.detections.length}
+    </div>`;
+
+  addLogEntries(data.detections);
+}
+</script>
+</body>
+</html>
